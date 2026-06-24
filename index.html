@@ -1,0 +1,833 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>メガネ配管工の大冒険</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #6fb7ff;
+    color: #fff;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    overscroll-behavior: none;
+    user-select: none;
+    touch-action: none;
+  }
+  body {
+    display: flex;
+    justify-content: center;
+  }
+  #gameWrap {
+    width: min(100vw, 960px);
+    height: 100dvh;
+    min-height: 420px;
+    display: grid;
+    grid-template-rows: 1fr auto;
+    background: #6fb7ff;
+  }
+  #canvasArea {
+    position: relative;
+    min-height: 0;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  #hud {
+    position: absolute;
+    inset: max(10px, env(safe-area-inset-top)) 10px auto 10px;
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+    gap: 8px;
+    font: 700 clamp(12px, 3.4vw, 18px) "Courier New", monospace;
+    text-shadow: 2px 2px 0 #14304c;
+    pointer-events: none;
+    z-index: 4;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 24px;
+    text-align: center;
+    background: rgba(16, 31, 49, 0.68);
+    font-family: "Courier New", monospace;
+  }
+  #overlay h1 {
+    max-width: 720px;
+    font-size: clamp(24px, 8vw, 48px);
+    line-height: 1.08;
+    text-shadow: 3px 3px 0 #10202f;
+  }
+  #overlay p {
+    max-width: 680px;
+    font-size: clamp(13px, 3.6vw, 17px);
+    line-height: 1.55;
+    text-shadow: 1px 1px 0 #10202f;
+  }
+  #stageList {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .stage-pill {
+    min-width: 44px;
+    padding: 7px 10px;
+    border: 2px solid rgba(255,255,255,0.7);
+    border-radius: 8px;
+    background: rgba(20,48,76,0.5);
+    font-weight: 700;
+  }
+  .stage-pill.current { background: #e44628; }
+  .stage-pill.clear { background: #288a48; }
+  #startBtn {
+    margin-top: 12px;
+    min-width: 180px;
+    padding: 13px 24px;
+    border: 3px solid #fff;
+    border-radius: 8px;
+    background: #e44628;
+    color: #fff;
+    box-shadow: 0 5px 0 #8c2415;
+    font: 700 16px "Courier New", monospace;
+    cursor: pointer;
+  }
+  #startBtn:active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 #8c2415;
+  }
+  #controls {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 14px;
+    padding: 10px max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: #25394f;
+    border-top: 2px solid rgba(255,255,255,0.2);
+  }
+  #dpad {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(74px, 92px));
+    gap: 12px;
+  }
+  .ctrl-btn {
+    height: 68px;
+    border: 2px solid rgba(255,255,255,0.55);
+    border-radius: 14px;
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+    font-size: 28px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    box-shadow: inset 0 -4px 0 rgba(0,0,0,0.25);
+    touch-action: none;
+  }
+  .ctrl-btn.active {
+    background: rgba(255,255,255,0.32);
+    transform: translateY(2px);
+  }
+  #jumpBtn {
+    width: min(30vw, 118px);
+    height: 78px;
+    border-color: rgba(255,255,255,0.75);
+    background: rgba(228,70,40,0.72);
+    font-size: 18px;
+  }
+  #jumpBtn.active { background: rgba(228,70,40,0.95); }
+  .hidden { display: none !important; }
+  @media (min-width: 760px) and (pointer: fine) {
+    #gameWrap { grid-template-rows: 1fr; }
+    #controls { display: none; }
+  }
+  @media (max-height: 560px) {
+    #controls { padding-block: 7px; }
+    .ctrl-btn { height: 56px; }
+    #jumpBtn { height: 62px; }
+  }
+</style>
+</head>
+<body>
+<div id="gameWrap">
+  <div id="canvasArea">
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <span id="stageDisplay">STAGE 1</span>
+      <span id="scoreDisplay">SCORE 0</span>
+      <span id="coinDisplay">COIN 0/0</span>
+      <span id="livesDisplay">LIFE 3</span>
+    </div>
+    <div id="overlay">
+      <h1 id="overlayTitle">メガネ配管工の大冒険</h1>
+      <p id="overlaySub">ステージ制になりました。コインを集めながらゴール旗まで進もう。</p>
+      <p id="overlaySub2">スマホは下のボタン、PCは A/D または矢印キーで移動、Space/W/↑でジャンプ。</p>
+      <div id="stageList"></div>
+      <button id="startBtn">スタート</button>
+    </div>
+  </div>
+  <div id="controls" aria-label="mobile controls">
+    <div id="dpad">
+      <button class="ctrl-btn" id="leftBtn" aria-label="left">←</button>
+      <button class="ctrl-btn" id="rightBtn" aria-label="right">→</button>
+    </div>
+    <button class="ctrl-btn" id="jumpBtn" aria-label="jump">JUMP</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const canvasArea = document.getElementById("canvasArea");
+const hud = {
+  stage: document.getElementById("stageDisplay"),
+  score: document.getElementById("scoreDisplay"),
+  coins: document.getElementById("coinDisplay"),
+  lives: document.getElementById("livesDisplay")
+};
+const overlay = document.getElementById("overlay");
+const overlayTitle = document.getElementById("overlayTitle");
+const overlaySub = document.getElementById("overlaySub");
+const overlaySub2 = document.getElementById("overlaySub2");
+const startBtn = document.getElementById("startBtn");
+const stageList = document.getElementById("stageList");
+
+const faceImg = new Image();
+let faceImgLoaded = false;
+faceImg.onload = () => { faceImgLoaded = true; };
+faceImg.src = "face.png";
+
+const GRAVITY = 0.62;
+const TILE = 40;
+const PLAYER_START_X = 72;
+const STAGES = [
+  { name: "草原", length: 2100, pits: [64, 72, 58], spans: [390, 330, 360], enemies: 2, jump: 11.6 },
+  { name: "丘陵", length: 2700, pits: [82, 96, 74, 106], spans: [330, 300, 360, 310], enemies: 3, jump: 11.8 },
+  { name: "空中足場", length: 3300, pits: [104, 88, 118, 96], spans: [300, 280, 330, 290], enemies: 4, jump: 12.1 },
+  { name: "夕焼け", length: 3900, pits: [120, 106, 132, 96, 140], spans: [280, 310, 260, 300], enemies: 5, jump: 12.2 },
+  { name: "最終コース", length: 4600, pits: [130, 150, 116, 160, 136], spans: [260, 280, 250, 300], enemies: 7, jump: 12.4 }
+];
+
+let viewW = 0;
+let viewH = 0;
+let camX = 0;
+let score = 0;
+let lives = 3;
+let stageIndex = 0;
+let clearedStages = 0;
+let gameRunning = false;
+let waitingForNextStage = false;
+let gameEnded = false;
+let lastTime = 0;
+
+const keys = { left: false, right: false, jump: false };
+const player = {
+  x: PLAYER_START_X,
+  y: 0,
+  vx: 0,
+  vy: 0,
+  w: 36,
+  h: 50,
+  onGround: false,
+  facing: 1,
+  invuln: 0,
+  animFrame: 0,
+  animTimer: 0,
+  jumpLock: false
+};
+let level = null;
+
+function resize() {
+  const rect = canvasArea.getBoundingClientRect();
+  const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+  viewW = Math.max(320, Math.floor(rect.width));
+  viewH = Math.max(260, Math.floor(rect.height));
+  canvas.width = Math.floor(viewW * dpr);
+  canvas.height = Math.floor(viewH * dpr);
+  canvas.style.width = viewW + "px";
+  canvas.style.height = viewH + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (level && player.onGround) player.y = groundY() - player.h;
+}
+window.addEventListener("resize", resize, { passive: true });
+window.addEventListener("orientationchange", () => setTimeout(resize, 120), { passive: true });
+
+function groundY() {
+  const bottomPad = viewW < 560 ? 66 : 86;
+  return Math.max(188, viewH - bottomPad);
+}
+
+function buildLevel(index) {
+  const cfg = STAGES[index];
+  const groundSegs = [{ x1: 0, x2: 520 }];
+  const blocks = [];
+  const coins = [];
+  const enemies = [];
+  const flagX = cfg.length - 170;
+  let cursor = 520;
+  let section = 0;
+
+  while (cursor < flagX - 260) {
+    const pit = cfg.pits[section % cfg.pits.length];
+    const span = cfg.spans[section % cfg.spans.length];
+    const start = cursor + pit;
+    const end = start + span;
+    groundSegs.push({ x1: start, x2: end });
+
+    const blockBase = section % 3 === 0 ? 1 : 2;
+    blocks.push({ x: start + span * 0.45, yTiles: blockBase, w: 1, h: 1 });
+    if (index >= 1 && section % 2 === 1) blocks.push({ x: start + span * 0.67, yTiles: 2, w: 1, h: 1 });
+    if (index >= 2 && section % 4 === 2) blocks.push({ x: start + 42, yTiles: 3, w: 2, h: 1 });
+
+    for (let i = 0; i < 3 + (index > 2 ? 1 : 0); i++) {
+      coins.push({
+        x: start + 58 + i * 44,
+        yTiles: 2 + (i % 2),
+        taken: false,
+        bob: (section + i) * 0.7
+      });
+    }
+
+    if (enemies.length < cfg.enemies && span > 260 && section % 2 === 1) {
+      enemies.push({
+        x: start + span * 0.58,
+        minX: start + 34,
+        maxX: end - 62,
+        dir: section % 4 === 1 ? 1 : -1,
+        speed: 1.05 + index * 0.16,
+        alive: true
+      });
+    }
+
+    cursor = end;
+    section++;
+  }
+
+  groundSegs.push({ x1: cursor + 70, x2: cfg.length + 220 });
+  return { cfg, groundSegs, blocks, coins, enemies, flagX };
+}
+
+function resetPlayer(resetCamera = true) {
+  player.x = PLAYER_START_X;
+  player.y = groundY() - player.h;
+  player.vx = 0;
+  player.vy = 0;
+  player.onGround = true;
+  player.facing = 1;
+  player.invuln = 90;
+  player.jumpLock = true;
+  if (resetCamera) camX = 0;
+}
+
+function newRun() {
+  score = 0;
+  lives = 3;
+  stageIndex = 0;
+  clearedStages = 0;
+  gameEnded = false;
+  waitingForNextStage = false;
+  loadStage(0);
+}
+
+function loadStage(index) {
+  stageIndex = index;
+  level = buildLevel(index);
+  resetPlayer(true);
+  updateHud();
+}
+
+function updateHud() {
+  const taken = level ? level.coins.filter(c => c.taken).length : 0;
+  const total = level ? level.coins.length : 0;
+  hud.stage.textContent = `STAGE ${stageIndex + 1}`;
+  hud.score.textContent = `SCORE ${score}`;
+  hud.coins.textContent = `COIN ${taken}/${total}`;
+  hud.lives.textContent = `LIFE ${lives}`;
+}
+
+function renderStagePills() {
+  stageList.innerHTML = "";
+  STAGES.forEach((stage, i) => {
+    const pill = document.createElement("span");
+    pill.className = "stage-pill";
+    if (i < clearedStages) pill.classList.add("clear");
+    if (i === stageIndex && !gameEnded) pill.classList.add("current");
+    pill.textContent = `${i + 1}`;
+    pill.title = stage.name;
+    stageList.appendChild(pill);
+  });
+}
+
+function showOverlay(title, sub, sub2, buttonText) {
+  overlayTitle.textContent = title;
+  overlaySub.textContent = sub;
+  overlaySub2.textContent = sub2 || "";
+  overlaySub2.classList.toggle("hidden", !sub2);
+  startBtn.textContent = buttonText;
+  renderStagePills();
+  overlay.classList.remove("hidden");
+}
+
+function hideOverlay() {
+  overlay.classList.add("hidden");
+}
+
+function groundExistsAt(x) {
+  return level.groundSegs.some(seg => x >= seg.x1 && x <= seg.x2);
+}
+
+function blockRect(block) {
+  return {
+    x: block.x,
+    y: groundY() - block.yTiles * TILE,
+    w: block.w * TILE,
+    h: block.h * TILE
+  };
+}
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function update() {
+  if (!gameRunning || waitingForNextStage || gameEnded || !level) return;
+  const cfg = level.cfg;
+  const gY = groundY();
+  const accel = player.onGround ? 0.58 : 0.38;
+  const maxSpeed = viewW < 520 ? 4.15 : 4.55;
+
+  if (keys.left) { player.vx -= accel; player.facing = -1; }
+  if (keys.right) { player.vx += accel; player.facing = 1; }
+  if (!keys.left && !keys.right) player.vx *= player.onGround ? 0.76 : 0.91;
+  if (Math.abs(player.vx) < 0.04) player.vx = 0;
+  player.vx = Math.max(-maxSpeed, Math.min(maxSpeed, player.vx));
+
+  if (!keys.jump) player.jumpLock = false;
+  if (keys.jump && player.onGround && !player.jumpLock) {
+    player.vy = -cfg.jump;
+    player.onGround = false;
+    player.jumpLock = true;
+  }
+
+  player.vy = Math.min(player.vy + GRAVITY, 14.5);
+  let nextX = player.x + player.vx;
+  let nextY = player.y + player.vy;
+
+  const horizontalRect = { x: nextX, y: player.y, w: player.w, h: player.h };
+  for (const block of level.blocks) {
+    const br = blockRect(block);
+    if (rectsOverlap(horizontalRect, br)) {
+      if (player.vx > 0) nextX = br.x - player.w;
+      if (player.vx < 0) nextX = br.x + br.w;
+      player.vx = 0;
+    }
+  }
+  player.x = Math.max(0, Math.min(nextX, level.cfg.length + 80));
+
+  let landedOnBlock = false;
+  for (let i = level.blocks.length - 1; i >= 0; i--) {
+    const block = level.blocks[i];
+    const br = blockRect(block);
+    if (player.x + player.w > br.x && player.x < br.x + br.w) {
+      if (player.vy >= 0 && player.y + player.h <= br.y + 10 && nextY + player.h >= br.y) {
+        nextY = br.y - player.h;
+        player.vy = 0;
+        landedOnBlock = true;
+      } else if (player.vy < 0 && player.y >= br.y + br.h - 8 && nextY <= br.y + br.h) {
+        nextY = br.y + br.h;
+        player.vy = 2.6;
+        level.blocks.splice(i, 1);
+        score += 20;
+      }
+    }
+  }
+  player.y = nextY;
+
+  const feetL = player.x + 7;
+  const feetR = player.x + player.w - 7;
+  const onGroundTile = groundExistsAt(feetL) && groundExistsAt(feetR);
+  if (!landedOnBlock && onGroundTile && player.y + player.h >= gY) {
+    player.y = gY - player.h;
+    player.vy = 0;
+    player.onGround = true;
+  } else {
+    player.onGround = landedOnBlock;
+  }
+
+  if (player.y > viewH + 120) loseLife();
+
+  for (const coin of level.coins) {
+    if (coin.taken) continue;
+    coin.bob += 0.08;
+    const cx = coin.x + 10;
+    const cy = gY - coin.yTiles * TILE + Math.sin(coin.bob) * 5;
+    if (Math.abs(player.x + player.w / 2 - cx) < 26 && Math.abs(player.y + player.h / 2 - cy) < 30) {
+      coin.taken = true;
+      score += 10;
+    }
+  }
+
+  for (const enemy of level.enemies) {
+    if (!enemy.alive) continue;
+    enemy.x += enemy.dir * enemy.speed;
+    if (enemy.x < enemy.minX) { enemy.x = enemy.minX; enemy.dir = 1; }
+    if (enemy.x > enemy.maxX) { enemy.x = enemy.maxX; enemy.dir = -1; }
+
+    const enemyRect = { x: enemy.x, y: gY - 32, w: 32, h: 32 };
+    const playerRect = { x: player.x, y: player.y, w: player.w, h: player.h };
+    if (rectsOverlap(playerRect, enemyRect) && player.invuln <= 0) {
+      const stomp = player.vy > 0 && player.y + player.h < enemyRect.y + 18;
+      if (stomp) {
+        enemy.alive = false;
+        player.vy = -8.5;
+        player.onGround = false;
+        score += 50;
+      } else {
+        loseLife();
+      }
+    }
+  }
+
+  if (player.invuln > 0) player.invuln--;
+  if (Math.abs(player.vx) > 0.25 && player.onGround) {
+    player.animTimer++;
+    if (player.animTimer > 6) {
+      player.animTimer = 0;
+      player.animFrame = (player.animFrame + 1) % 2;
+    }
+  } else {
+    player.animFrame = 0;
+  }
+
+  const targetCam = player.x - viewW * (viewW < 560 ? 0.32 : 0.38);
+  camX += (Math.max(0, targetCam) - camX) * 0.16;
+
+  if (player.x + player.w > level.flagX) clearStage();
+  updateHud();
+}
+
+function loseLife() {
+  if (player.invuln > 0 || waitingForNextStage || gameEnded) return;
+  lives--;
+  updateHud();
+  if (lives <= 0) {
+    gameRunning = false;
+    gameEnded = true;
+    showOverlay("ゲームオーバー", `スコア ${score}`, "スタートでステージ1から再挑戦できます。", "もう一度");
+  } else {
+    resetPlayer(true);
+  }
+}
+
+function clearStage() {
+  waitingForNextStage = true;
+  gameRunning = false;
+  clearedStages = Math.max(clearedStages, stageIndex + 1);
+  const bonus = 100 + (stageIndex + 1) * 40;
+  score += bonus;
+  updateHud();
+  if (stageIndex >= STAGES.length - 1) {
+    gameEnded = true;
+    showOverlay("全ステージクリア", `最終スコア ${score}`, "おめでとうございます。かなり走り切りました。", "もう一度");
+  } else {
+    showOverlay(`STAGE ${stageIndex + 1} クリア`, `ボーナス ${bonus} 点`, `次は STAGE ${stageIndex + 2}: ${STAGES[stageIndex + 1].name}`, "次のステージ");
+  }
+}
+
+function drawBackground() {
+  const gY = groundY();
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
+  skyGrad.addColorStop(0, stageIndex >= 3 ? "#ffb45e" : "#68b6ff");
+  skyGrad.addColorStop(1, stageIndex >= 3 ? "#7ec6ff" : "#9fdaff");
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, viewW, viewH);
+
+  ctx.fillStyle = "rgba(255,255,255,0.92)";
+  const cloudOffset = camX * 0.28;
+  for (let i = 0; i < 7; i++) {
+    const x = ((i * 290 - cloudOffset) % (viewW + 300)) - 120;
+    const y = 42 + (i % 3) * 34;
+    drawCloud(x, y);
+  }
+
+  ctx.fillStyle = stageIndex >= 3 ? "#5aa34d" : "#48a85b";
+  const hillOffset = camX * 0.48;
+  for (let i = 0; i < 6; i++) {
+    const x = ((i * 240 - hillOffset) % (viewW + 260)) - 80;
+    drawHill(x, gY);
+  }
+}
+
+function drawCloud(x, y) {
+  ctx.beginPath();
+  ctx.arc(x, y, 15, 0, Math.PI * 2);
+  ctx.arc(x + 20, y - 8, 18, 0, Math.PI * 2);
+  ctx.arc(x + 42, y, 15, 0, Math.PI * 2);
+  ctx.arc(x + 22, y + 6, 21, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawHill(x, baseY) {
+  ctx.beginPath();
+  ctx.moveTo(x - 85, baseY);
+  ctx.quadraticCurveTo(x, baseY - 80 - stageIndex * 5, x + 90, baseY);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawGround() {
+  const gY = groundY();
+  for (const seg of level.groundSegs) {
+    const x1 = Math.floor(seg.x1 - camX);
+    const x2 = Math.ceil(seg.x2 - camX);
+    if (x2 < -60 || x1 > viewW + 60) continue;
+    const w = x2 - x1;
+    ctx.fillStyle = "#8a5a32";
+    ctx.fillRect(x1, gY, w, viewH - gY + 40);
+    ctx.fillStyle = "#50bd4d";
+    ctx.fillRect(x1, gY, w, 13);
+    ctx.fillStyle = "rgba(44,92,38,0.45)";
+    for (let x = x1; x < x2; x += 18) ctx.fillRect(x, gY, 5, 13);
+    ctx.strokeStyle = "rgba(50,31,18,0.22)";
+    ctx.lineWidth = 1;
+    for (let y = gY + 28; y < viewH + 50; y += 22) {
+      ctx.beginPath();
+      ctx.moveTo(x1, y);
+      ctx.lineTo(x2, y);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawBlocks() {
+  for (const block of level.blocks) {
+    const br = blockRect(block);
+    const sx = br.x - camX;
+    if (sx < -70 || sx > viewW + 70) continue;
+    ctx.fillStyle = "#c9783e";
+    ctx.fillRect(sx, br.y, br.w, br.h);
+    ctx.strokeStyle = "#71401f";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx + 1, br.y + 1, br.w - 2, br.h - 2);
+    ctx.beginPath();
+    ctx.moveTo(sx, br.y + br.h / 2);
+    ctx.lineTo(sx + br.w, br.y + br.h / 2);
+    ctx.moveTo(sx + br.w / 2, br.y);
+    ctx.lineTo(sx + br.w / 2, br.y + br.h / 2);
+    ctx.stroke();
+  }
+}
+
+function drawCoins() {
+  const gY = groundY();
+  for (const coin of level.coins) {
+    if (coin.taken) continue;
+    const sx = coin.x - camX;
+    if (sx < -30 || sx > viewW + 30) continue;
+    const cy = gY - coin.yTiles * TILE + Math.sin(coin.bob) * 5;
+    ctx.fillStyle = "#ffd64a";
+    ctx.strokeStyle = "#9e7411";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(sx + 10, cy, 9, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#9e7411";
+    ctx.fillRect(sx + 9, cy - 7, 2, 14);
+  }
+}
+
+function drawEnemies() {
+  const gY = groundY();
+  for (const enemy of level.enemies) {
+    if (!enemy.alive) continue;
+    const sx = enemy.x - camX;
+    if (sx < -50 || sx > viewW + 50) continue;
+    const top = gY - 32;
+    ctx.fillStyle = "#3da749";
+    ctx.beginPath();
+    ctx.ellipse(sx + 16, top + 19, 16, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#287738";
+    ctx.beginPath();
+    ctx.ellipse(sx + 16, top + 14, 12, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(sx + 10, top + 8, 3, 0, Math.PI * 2);
+    ctx.arc(sx + 22, top + 8, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#111";
+    ctx.beginPath();
+    ctx.arc(sx + 10 + enemy.dir, top + 8, 1.4, 0, Math.PI * 2);
+    ctx.arc(sx + 22 + enemy.dir, top + 8, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawFlag() {
+  const gY = groundY();
+  const sx = level.flagX - camX;
+  if (sx < -60 || sx > viewW + 80) return;
+  ctx.fillStyle = "#cbd3dd";
+  ctx.fillRect(sx, gY - 210, 7, 210);
+  ctx.fillStyle = "#e44628";
+  ctx.beginPath();
+  ctx.moveTo(sx + 7, gY - 210);
+  ctx.lineTo(sx + 66, gY - 190);
+  ctx.lineTo(sx + 7, gY - 170);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawPlayer() {
+  if (player.invuln > 0 && Math.floor(player.invuln / 5) % 2 === 0) return;
+  const sx = player.x - camX;
+  const sy = player.y;
+  const w = player.w;
+  const h = player.h;
+  const bounce = player.animFrame === 1 && player.onGround ? 2 : 0;
+
+  ctx.save();
+  ctx.translate(sx + w / 2, sy + h / 2);
+  ctx.scale(player.facing, 1);
+  ctx.translate(-w / 2, -h / 2);
+
+  ctx.fillStyle = "#d9412b";
+  ctx.fillRect(0, h * 0.42, 8, h * 0.28);
+  ctx.fillRect(w - 8, h * 0.42, 8, h * 0.28);
+  ctx.fillStyle = "#2d5fa8";
+  ctx.fillRect(5, h * 0.42, w - 10, h * 0.38);
+  ctx.fillRect(7, h - 14 + bounce, 9, 14 - bounce);
+  ctx.fillRect(w - 16, h - 14 - bounce, 9, 14 + bounce);
+  ctx.fillStyle = "#5c351c";
+  ctx.fillRect(4, h - 4 + bounce, 13, 5);
+  ctx.fillRect(w - 17, h - 4 - bounce, 13, 5);
+
+  const headY = 2;
+  const headR = 14;
+  const headCx = w / 2;
+  const headCy = headY + headR + 1;
+  if (faceImgLoaded) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(headCx, headCy, headR + 2, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.translate(headCx, headCy);
+    ctx.scale(player.facing, 1);
+    ctx.translate(-headCx, -headCy);
+    ctx.drawImage(faceImg, headCx - headR - 2, headCy - headR - 2, (headR + 2) * 2, (headR + 2) * 2);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = "#f0b584";
+    ctx.beginPath();
+    ctx.arc(headCx, headCy, headR + 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = "rgba(0,0,0,0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(headCx, headCy, headR + 2, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = "#d9412b";
+  ctx.beginPath();
+  ctx.moveTo(2, headY + 5);
+  ctx.quadraticCurveTo(w / 2, headY - 9, w - 2, headY + 5);
+  ctx.lineTo(w - 2, headY + 1);
+  ctx.quadraticCurveTo(w / 2, headY - 12, 2, headY + 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#ad3022";
+  ctx.fillRect(w * 0.5, headY + 3, w * 0.46, 4);
+  ctx.restore();
+}
+
+function draw() {
+  if (!level) return;
+  drawBackground();
+  drawGround();
+  drawBlocks();
+  drawCoins();
+  drawEnemies();
+  drawFlag();
+  drawPlayer();
+}
+
+function loop(time) {
+  const steps = Math.min(3, Math.max(1, Math.round(((time - lastTime) || 16) / 16.67)));
+  lastTime = time;
+  for (let i = 0; i < steps; i++) update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function bindKey(value, isDown) {
+  if (["ArrowLeft", "a", "A"].includes(value)) keys.left = isDown;
+  if (["ArrowRight", "d", "D"].includes(value)) keys.right = isDown;
+  if ([" ", "ArrowUp", "w", "W"].includes(value)) keys.jump = isDown;
+}
+window.addEventListener("keydown", e => {
+  bindKey(e.key, true);
+  if ([" ", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key)) e.preventDefault();
+});
+window.addEventListener("keyup", e => bindKey(e.key, false));
+window.addEventListener("blur", () => {
+  keys.left = false;
+  keys.right = false;
+  keys.jump = false;
+});
+
+function bindButton(id, prop) {
+  const el = document.getElementById(id);
+  const set = (active, e) => {
+    keys[prop] = active;
+    el.classList.toggle("active", active);
+    e.preventDefault();
+  };
+  el.addEventListener("pointerdown", e => {
+    el.setPointerCapture(e.pointerId);
+    set(true, e);
+  });
+  el.addEventListener("pointerup", e => set(false, e));
+  el.addEventListener("pointercancel", e => set(false, e));
+  el.addEventListener("lostpointercapture", e => set(false, e));
+}
+bindButton("leftBtn", "left");
+bindButton("rightBtn", "right");
+bindButton("jumpBtn", "jump");
+
+startBtn.addEventListener("click", () => {
+  if (gameEnded || !level) {
+    newRun();
+  } else if (waitingForNextStage) {
+    waitingForNextStage = false;
+    loadStage(stageIndex + 1);
+  }
+  hideOverlay();
+  gameRunning = true;
+});
+
+document.addEventListener("gesturestart", e => e.preventDefault());
+resize();
+newRun();
+showOverlay("メガネ配管工の大冒険", "全5ステージ制。コインを集めて、敵を踏み、ゴール旗まで進もう。", "スマホは下のボタン、PCは A/D・矢印キー・Space で操作できます。", "スタート");
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
